@@ -34,8 +34,9 @@ export const Stack: React.FC<StackProps> = ({ id, x, y, children, onScale }) => 
                 isOver && "border-white/30 bg-white/5"
             )}
             style={{
-                left: x,
-                top: y,
+                // 소수점 좌표는 카드 경계에 반투명 줄을 만든다
+                left: Math.round(x),
+                top: Math.round(y),
             }}
         >
             {children}

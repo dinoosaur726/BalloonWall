@@ -148,7 +148,7 @@ const getStackRect = (stack: Stack): Rect => {
 }
 
 // 겹치는 위쪽 스택들을 밀어 올린다. 어느 스택이라도 화면 위(MIN_STACK_Y)로 밀려나야만 해결되는
-// 상황이면 null을 반환한다 — 호출자는 이 경우 쌓기/병합을 포기해야 한다 (겹침·화면 이탈 방지)
+// 상황이면 null을 반환한다 — 호출자는 이 경우 쌓기/병합을 포기해야 한다 (겹침, 화면 이탈 방지)
 const resolveVerticalCollisions = (stacks: Record<string, Stack>, sourceStackId: string): Record<string, Stack> | null => {
     const newStacks = { ...stacks }
     const queue = [sourceStackId]

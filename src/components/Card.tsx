@@ -23,6 +23,7 @@ interface CardProps {
     scale?: number
     onScale?: (delta: number) => void
     hideImage?: boolean
+    joinAbove?: boolean
     isCustomImage?: boolean
 }
 
@@ -37,6 +38,7 @@ export const Card: React.FC<CardProps> = ({
     childCards,
     scale = 1,
     hideImage = false,
+    joinAbove = hideImage,
     isCustomImage = false
 }) => {
     const { settings } = useStore()
@@ -145,6 +147,20 @@ export const Card: React.FC<CardProps> = ({
                     </div>
                 )}
             </div>
+
+            {joinAbove && (
+                // 쌓인 카드끼리 맞닿는 경계를 윗카드 뒤에서 흰색으로 메운다. 창 축소, 휠 확대 등으로 경계가 소수점 픽셀에 걸려도 배경 줄이 비치지 않는다
+                <div
+                    aria-hidden
+                    className="absolute bg-white pointer-events-none"
+                    style={{
+                        top: `calc(${IMG_HEIGHT_REM * scale}rem - 3px)`,
+                        height: '6px',
+                        left: '0.75rem',
+                        right: '0.75rem',
+                    }}
+                />
+            )}
 
             {childCards}
         </motion.div>

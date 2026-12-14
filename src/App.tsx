@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react'
+import React, { useEffect, useState, useRef } from 'react'
 import {
   DndContext,
   DragOverlay,
@@ -20,6 +20,7 @@ import UpdateNotification from './components/UpdateNotification'
 import { PatchNotesModal } from './components/PatchNotesModal'
 import packageJson from '../package.json'
 import { isElectron } from './utils/env'
+import { IconButton, Icon } from './components/ui'
 import {
   REM,
   STEP_REM,
@@ -28,6 +29,11 @@ import {
   SNAP_DIST_PX,
   IMG_HEIGHT_REM
 } from './constants'
+
+// 풍벽지는 항상 1920×1080 좌표로 그린다. 앱 창이 작아지면 화면 전체를 같은 비율로 축소해서 보여줄 뿐,
+// 카드 위치와 크기 데이터는 그대로라 OBS 브라우저 소스(1920×1080)에는 영향이 없다.
+const BASE_W = 1920
+const BASE_H = 1080
 
 // Augment React CSSProperties for Electron Drag Regions
 declare module 'react' {
@@ -46,6 +52,15 @@ function App() {
   const [dragStartPos, setDragStartPos] = useState<{ x: number, y: number } | null>(null)
   const [patchNotesDismissed, setPatchNotesDismissed] = useState(false)
   const wsRef = useRef<WebSocket | null>(null)
+  const [viewScale, setViewScale] = useState(1)
+
+  useEffect(() => {
+    if (!inElectron) return
+    const update = () => setViewScale(Math.min(window.innerWidth / BASE_W, window.innerHeight / BASE_H))
+    update()
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [])
 
   const { setNodeRef: setCanvasRef } = useDroppable({
     id: 'canvas'
@@ -187,11 +202,12 @@ function App() {
     }
 
     if (dragStartPos) {
-      const newX = dragStartPos.x + delta.x
-      const newY = dragStartPos.y + delta.y
+      // 드래그 거리는 화면 픽셀이므로 축소 비율로 나눠 캔버스 좌표로 바꾼다
+      const newX = dragStartPos.x + delta.x / viewScale
+      const newY = dragStartPos.y + delta.y / viewScale
 
-      const WINDOW_W = window.innerWidth
-      const WINDOW_H = window.innerHeight
+      const WINDOW_W = inElectron ? BASE_W : window.innerWidth
+      const WINDOW_H = inElectron ? BASE_H : window.innerHeight
 
       const sourceStackEntry = Object.values(stacks).find(s => s.cardIds.includes(active.id as string))
       const currentScale = sourceStackEntry ? sourceStackEntry.scale : 1
@@ -233,7 +249,8 @@ function App() {
         }
       }
 
-      moveCardsToCanvas(draggedGroup, finalX, finalY)
+      // 축소된 창의 드래그 거리는 소수점 좌표가 되어 OBS에서 카드 경계가 흐려진다
+      moveCardsToCanvas(draggedGroup, Math.round(finalX), Math.round(finalY))
     }
   }
 
@@ -256,21 +273,26 @@ function App() {
       >
         {inElectron && (
           <div
-            className="fixed top-0 left-0 w-full h-8 z-[9000] transition-opacity hover:bg-white/10 block cursor-move"
+            className="ui group fixed top-0 left-0 w-full h-8 z-[9000] flex items-center justify-between pl-3 pr-1 opacity-0 hover:opacity-100 transition-opacity duration-150 bg-black/60 cursor-move"
             style={{ WebkitAppRegion: 'drag' }}
-          />
+          >
+            <span className="text-[11.5px] font-medium text-white/60 select-none">풍벽지</span>
+            <div className="flex items-center" style={{ WebkitAppRegion: 'no-drag' }}>
+              <IconButton label="최소화" className="w-9 h-7 rounded-md" onClick={() => window.ipcRenderer.send('window-control', 'minimize')}>{Icon.minimize}</IconButton>
+              <IconButton label="닫기" className="w-9 h-7 rounded-md hover:bg-ui-danger hover:text-white" onClick={() => window.ipcRenderer.send('window-control', 'close')}>{Icon.close}</IconButton>
+            </div>
+          </div>
         )}
 
-        {inElectron && (
+        {inElectron && !showSettings && (
           <button
             onClick={() => setShowSettings(true)}
+            aria-label="설정"
+            title="설정 (Esc)"
             style={{ zIndex: 9999, WebkitAppRegion: 'no-drag' }}
-            className="fixed top-6 right-6 p-3 bg-black/40 text-white/70 rounded-full hover:bg-black/60 hover:text-white hover:scale-110 active:scale-95 transition-all pointer-events-auto backdrop-blur-md shadow-lg border border-white/5"
+            className="fixed top-11 right-4 w-10 h-10 flex items-center justify-center rounded-xl bg-[#151517]/80 text-white/60 border border-white/[0.08] shadow-[0_4px_16px_rgba(0,0,0,0.35)] hover:text-white hover:bg-[#1c1c1f] active:translate-y-px transition-colors pointer-events-auto"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15-.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
+            {Icon.settings}
           </button>
         )}
 
@@ -279,6 +301,7 @@ function App() {
         {inElectron && settings.hasCompletedWelcome === false && <WelcomeModal />}
         {inElectron && settings.hasCompletedWelcome !== false && settings.lastSeenPatchNotes !== packageJson.version && !patchNotesDismissed && <PatchNotesModal onDismiss={() => setPatchNotesDismissed(true)} />}
 
+        <CanvasFrame enabled={inElectron} scale={viewScale}>
         <div
           ref={setCanvasRef}
           className={`relative w-full h-full pointer-events-auto transition-colors duration-300 overflow-hidden ${getBackgroundClass()}`}
@@ -315,6 +338,7 @@ function App() {
                         index={index}
                         scale={scale}
                         hideImage={shouldHideImage}
+                        joinAbove={shouldHideImage && !(activeId && draggedGroupCards.includes(stack.cardIds[index - 1]))}
                       />
                     </div>
                   )
@@ -323,11 +347,14 @@ function App() {
             )
           })}
         </div>
+        </CanvasFrame>
 
         <DragOverlay zIndex={10000} dropAnimation={null}>
           {activeId && (
+            // 축소된 창에서는 래퍼 폭이 축소된 카드 폭이라 가운데 정렬되면 미리보기가 옆으로 밀린다. 폭을 지정하지 않고 왼쪽 위 기준으로만 축소한다
+            <div style={inElectron ? { transform: `scale(${viewScale})`, transformOrigin: 'top left', width: 'max-content', display: 'flow-root' } : undefined}>
             <div
-              className="flex flex-col items-center pb-4 border-2 border-transparent"
+              className="flex flex-col items-start"
               style={{
                 marginTop: `-${(draggedGroupCards.length - 1) * STEP_REM * (Object.values(stacks).find(s => s.cardIds.includes(activeId))?.scale || 1)}rem`
               }}
@@ -359,10 +386,25 @@ function App() {
                 )
               })}
             </div>
+            </div>
           )}
         </DragOverlay>
       </DndContext>
     </>
   )
 }
+// Electron 창에서는 1920×1080 캔버스를 창 크기에 맞게 축소해 가운데 둔다. OBS(브라우저)에서는 그대로 그린다.
+function CanvasFrame({ enabled, scale, children }: { enabled: boolean, scale: number, children: React.ReactNode }) {
+  if (!enabled) return <>{children}</>
+  return (
+    <div className="fixed inset-0 flex items-center justify-center overflow-hidden bg-[#161616]">
+      <div className="relative shrink-0" style={{ width: BASE_W * scale, height: BASE_H * scale }}>
+        <div className="absolute top-0 left-0" style={{ width: BASE_W, height: BASE_H, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default App

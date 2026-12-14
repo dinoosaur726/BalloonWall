@@ -40,7 +40,25 @@ interface CustomBalloon {
   useForBattle?: boolean
 }
 
+// 포트는 고정값이다. 블루프린트와 OBS 브라우저 소스 URL이 이 값에 묶여 있으므로 사용자가 바꿀 수 없다.
+const WS_PORT = 3005
+const HTTP_PORT = 3006
+
+// 풍벽지 캔버스는 항상 1920×1080 좌표계로 그려진다. 창은 이 비율(16:9)로만 크기를 바꿀 수 있다.
+const BASE_WIDTH = 1920
+const BASE_HEIGHT = 1080
+const MIN_WIDTH = 960
+const MIN_HEIGHT = 540
+
+interface WindowBounds {
+  x?: number
+  y?: number
+  width: number
+  height: number
+}
+
 interface Settings {
+  windowBounds?: WindowBounds
   wsPort: number
   httpPort: number
   streamerId?: string
@@ -90,9 +108,6 @@ const store = new Store<Settings>({
   }
 })
 
-const isValidPort = (p: unknown): p is number =>
-  typeof p === 'number' && Number.isInteger(p) && p >= 1 && p <= 65535
-
 // 창이 닫힌 뒤 파괴된 webContents에 send하면 메인 프로세스가 죽는다 — 항상 이 헬퍼를 통해 보낸다
 function sendToRenderer(channel: string, payload?: unknown) {
   if (win && !win.isDestroyed()) {
@@ -141,14 +156,14 @@ function doStartHttpServer(port: number) {
     res.setHeader('Access-Control-Allow-Methods', 'GET')
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
 
-    let urlPath = req.url || '/'
-
-    urlPath = urlPath.split('?')[0]
+    const rawUrl = req.url || '/'
+    let urlPath = rawUrl.split('?')[0]
 
     if (urlPath === '/') urlPath = '/index.html'
 
     if (VITE_DEV_SERVER_URL) {
-      const targetUrl = new URL(urlPath, VITE_DEV_SERVER_URL)
+      // 개발 모드는 Vite로 그대로 넘긴다. ?import 같은 쿼리를 지우면 JSON, 이미지 import가 원본 파일로 와서 OBS 화면이 통째로 안 뜬다
+      const targetUrl = new URL(rawUrl, VITE_DEV_SERVER_URL)
 
       const proxyReq = http.request(targetUrl.href, { method: 'GET' }, (proxyRes) => {
         res.writeHead(proxyRes.statusCode || 200, proxyRes.headers)
@@ -289,24 +304,45 @@ function doStartWebSocketServer(port: number) {
   })
 }
 
+function getInitialBounds(): WindowBounds {
+  const { screen } = electron
+  const saved = store.get('windowBounds')
+  const workArea = screen.getPrimaryDisplay().workAreaSize
+
+  // 저장된 크기가 없으면 1920×1080, 화면보다 크면 화면 안에 들어가는 16:9 크기로 줄인다
+  let width = saved?.width ?? BASE_WIDTH
+  width = Math.min(width, workArea.width, Math.floor(workArea.height * BASE_WIDTH / BASE_HEIGHT))
+  width = Math.max(MIN_WIDTH, Math.round(width))
+  const height = Math.round(width * BASE_HEIGHT / BASE_WIDTH)
+
+  if (saved && typeof saved.x === 'number' && typeof saved.y === 'number') {
+    // 저장된 위치가 연결된 모니터 안에 있을 때만 복원한다 (모니터를 뺀 경우 창이 화면 밖에 뜨는 것 방지)
+    const visible = screen.getAllDisplays().some((d: any) => {
+      const a = d.workArea
+      return saved.x! + 100 > a.x && saved.x! < a.x + a.width - 100 && saved.y! >= a.y - 10 && saved.y! < a.y + a.height - 50
+    })
+    if (visible) return { x: saved.x, y: saved.y, width, height }
+  }
+  return { x: 0, y: 0, width, height }
+}
+
 function createWindow() {
-  const width = 1920
-  const height = 1080
+  const bounds = getInitialBounds()
 
   win = new BrowserWindow({
-    width,
-    height,
+    ...bounds,
     useContentSize: true,
-    resizable: false,
+    resizable: true,
+    minWidth: MIN_WIDTH,
+    minHeight: MIN_HEIGHT,
     fullscreenable: false,
-    x: 0,
-    y: 0,
+    maximizable: false,
     icon: path.join(process.env.APP_ROOT!, 'build', 'icon.png'),
     frame: false,
     titleBarStyle: 'hidden',
-    transparent: true,
-    backgroundColor: '#00000000',
-    hasShadow: false,
+    // 투명 창은 Windows에서 크기 조절이 되지 않으므로 캔버스와 같은 색의 불투명 창을 쓴다
+    backgroundColor: '#222222',
+    hasShadow: true,
     alwaysOnTop: false,
     skipTaskbar: false,
     webPreferences: {
@@ -314,6 +350,21 @@ function createWindow() {
       webSecurity: false
     },
   })
+
+  win.setAspectRatio(BASE_WIDTH / BASE_HEIGHT)
+
+  let saveBoundsTimer: ReturnType<typeof setTimeout> | null = null
+  const saveBounds = () => {
+    if (saveBoundsTimer) clearTimeout(saveBoundsTimer)
+    saveBoundsTimer = setTimeout(() => {
+      if (!win || win.isDestroyed()) return
+      const [x, y] = win.getPosition()
+      const [width, height] = win.getContentSize()
+      store.set('windowBounds', { x, y, width, height })
+    }, 400)
+  }
+  win.on('resize', saveBounds)
+  win.on('move', saveBounds)
 
   win.on('closed', () => {
     win = null
@@ -352,29 +403,19 @@ ipcMain.handle('fetch-image', async (_event: any, url: string) => {
 })
 
 ipcMain.handle('set-settings', (_event: any, newSettings: Partial<Settings>) => {
-  const sanitized = { ...newSettings }
-  // NaN/범위 밖 포트가 저장되면 다음 실행에서 서버가 아예 뜨지 않는다
-  if ('wsPort' in sanitized && !isValidPort(sanitized.wsPort)) delete sanitized.wsPort
-  if ('httpPort' in sanitized && !isValidPort(sanitized.httpPort)) delete sanitized.httpPort
-
-  const prevWsPort = store.get('wsPort')
-  const prevHttpPort = store.get('httpPort')
-
-  for (const [key, value] of Object.entries(sanitized)) {
+  // 포트와 창 위치는 렌더러에서 바꿀 수 없다
+  const { wsPort: _ws, httpPort: _http, windowBounds: _wb, ...rest } = newSettings
+  for (const [key, value] of Object.entries(rest)) {
     // @ts-ignore
     store.set(key, value)
   }
-
-  // 포트가 실제로 바뀐 경우에만 재시작한다 — 설정 저장 때마다 재시작하면 OBS 연결이 매번 끊긴다
-  if (isValidPort(sanitized.wsPort) && sanitized.wsPort !== prevWsPort) {
-    startWebSocketServer(sanitized.wsPort)
-  }
-
-  if (isValidPort(sanitized.httpPort) && sanitized.httpPort !== prevHttpPort) {
-    startHttpServer(sanitized.httpPort)
-  }
-
   return store.store
+})
+
+ipcMain.on('window-control', (_event: any, action: string) => {
+  if (!win || win.isDestroyed()) return
+  if (action === 'minimize') win.minimize()
+  if (action === 'close') win.close()
 })
 
 ipcMain.on('state-sync', (_event: any, state: any) => {
@@ -401,13 +442,11 @@ app.on('activate', () => {
 
 app.whenReady().then(() => {
   createWindow()
-  // 구버전 버그로 null/NaN이 저장되어 있을 수 있으므로 기본 포트로 복구한다
-  const wsPort = isValidPort(store.get('wsPort')) ? store.get('wsPort') : 3005
-  const httpPort = isValidPort(store.get('httpPort')) ? store.get('httpPort') : 3006
-  store.set('wsPort', wsPort)
-  store.set('httpPort', httpPort)
-  startWebSocketServer(wsPort)
-  startHttpServer(httpPort)
+  // 예전 버전에서 포트를 바꿔 저장했더라도 고정 포트로 되돌린다
+  store.set('wsPort', WS_PORT)
+  store.set('httpPort', HTTP_PORT)
+  startWebSocketServer(WS_PORT)
+  startHttpServer(HTTP_PORT)
 
   if (!VITE_DEV_SERVER_URL) {
     autoUpdater.autoDownload = false
@@ -445,6 +484,7 @@ app.whenReady().then(() => {
 
     autoUpdater.on('error', (err: Error) => {
       console.error('[AutoUpdater] Error:', err.message)
+      sendToRenderer('update-error', { reason: 'failed' })
     })
 
     setTimeout(() => {
@@ -466,8 +506,14 @@ ipcMain.on('install-update', () => {
 })
 
 ipcMain.on('check-for-update', () => {
+  // 개발 모드(npm run dev)에서는 업데이터가 꺼져 있어 확인 요청이 아무 응답 없이 끝난다. 화면에 이유를 알린다
+  if (!app.isPackaged || VITE_DEV_SERVER_URL) {
+    sendToRenderer('update-error', { reason: 'dev' })
+    return
+  }
   autoUpdater.checkForUpdates().catch((err: Error) => {
     console.error('[AutoUpdater] Manual check failed:', err.message)
+    sendToRenderer('update-error', { reason: 'failed' })
   })
 })
 

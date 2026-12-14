@@ -66,9 +66,15 @@ Amount text is drawn only on local (non-external, non-ad) balloons *before* the 
 - In Electron: the store subscribes to its own updates and pushes `state-sync` IPCs.
 - In OBS (HTTP): the app connects to `ws://localhost:<wsPort>` itself and applies `full-state` / `state-update` messages to mirror the control window — do not break this by sending renderer-originated messages without a `type` field (the main server treats plain strings as donations).
 
+## UI
+
+Settings and modals use the shared kit in `src/components/ui.tsx` (Button, Switch, Checkbox, Input, Section, Row, Overlay) and the `ui.*` Tailwind colors. Wrap UI roots in the `.ui` class (Pretendard font, custom scrollbars via `.ui-scroll`). Never apply these to `Card`/`Stack`: the wall must render identically in OBS.
+
+UI copy rules: no page/section descriptions or explanatory hints, only short specs (e.g. `480 × 285 권장`). No 해요체 (~요); use terse noun style. Never use the middle dot (·) anywhere, in UI text, patch notes or comments: use a comma, 과/와 or 및 instead.
+
 ## Conventions worth knowing
 
-- Port changes take effect immediately (servers restart inside `set-settings`); no app relaunch.
+- Ports are fixed at 3005 (WS) and 3006 (HTTP) in `electron/main.ts`; `set-settings` ignores `wsPort`/`httpPort`, and the settings UI only offers a copy button for the OBS URL.
 - Special nickname `NULL12345` is remapped in `handleDonation` to a type-specific label (`미션성공` / `대결미션정산`) for mission-type donations.
-- The main window is transparent + frameless + non-resizable by design — don't add window-chrome features without coordinating with the overlay use case.
-- Versioning is surfaced in-app via `PatchNotesModal`; `settings.lastSeenPatchNotes` gates the popup, so bumping `package.json` version alone is enough to trigger the modal if patch notes are keyed to it.
+- The main window is frameless, opaque (`#222`), and resizable only at 16:9 (`setAspectRatio`, min 960×540, bounds saved as `windowBounds`). The card canvas always stays 1920×1080 in state; in Electron `App.tsx` wraps it in `CanvasFrame`, which CSS-scales it to the window, and drag deltas are divided by that scale. OBS (browser mode) renders unscaled.
+- Patch notes live only in `src/patchNotes.ts` (`UPDATE_LOG`, newest first); the settings Updates tab and `PatchNotesModal` both read it. Versioning is surfaced in-app via `PatchNotesModal`; `settings.lastSeenPatchNotes` gates the popup, so bumping `package.json` version alone is enough to trigger the modal if patch notes are keyed to it.
