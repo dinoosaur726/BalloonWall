@@ -100,6 +100,20 @@ export class BalloonGenerator {
         });
     }
 
+    // 원본보다 키우지 않는다. 미리 키워두면 화면에 맞춰 다시 줄일 때 흐려진다.
+    // 카드 비율(16:9.5)로 맞추는 일과 최종 크기 조절은 CardImage가 한 번에 처리한다
+    private static toCardImage(source: HTMLImageElement | HTMLCanvasElement): string {
+        const tooLarge = source.width > 480 || source.height > 285;
+        const canvas = document.createElement('canvas');
+        canvas.width = tooLarge ? 480 : source.width;
+        canvas.height = tooLarge ? 285 : source.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Could not get canvas context');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/png');
+    }
+
     static async generate(_nickname: string, amount: number, sigConfig?: { streamerId?: string, signatureBalloons: number[], customBalloons?: { id: string, amount: number, imageDataUrl: string, useForNormal: boolean, useForAd: boolean, useForChallenge?: boolean, useForBattle?: boolean }[], useSignatureForMissions?: boolean }, type: 'Normal' | 'Ad' | 'Challenge' | 'Battle' = 'Normal'): Promise<{ imageUrl: string, isCustom: boolean }> {
         let balloonSrc = '';
         let isExternal = false;
@@ -133,12 +147,7 @@ export class BalloonGenerator {
                             });
                         }
                     }
-                    const stretched = document.createElement('canvas');
-                    stretched.width = 480;
-                    stretched.height = 285;
-                    const sCtx = stretched.getContext('2d');
-                    if (sCtx) sCtx.drawImage(sigImg, 0, 0, 480, 285);
-                    return { imageUrl: stretched.toDataURL('image/png'), isCustom: false };
+                    return { imageUrl: this.toCardImage(sigImg), isCustom: false };
                 } catch (e) {
                     this.log(`Signature load failed for ${type}, trying custom/local fallback: ${e}`);
                 }
@@ -153,12 +162,7 @@ export class BalloonGenerator {
                 if (match) {
                     try {
                         const customImg = await this.loadImage(match.imageDataUrl);
-                        const stretched = document.createElement('canvas');
-                        stretched.width = 480;
-                        stretched.height = 285;
-                        const sCtx = stretched.getContext('2d');
-                        if (sCtx) sCtx.drawImage(customImg, 0, 0, 480, 285);
-                        return { imageUrl: stretched.toDataURL('image/png'), isCustom: true };
+                        return { imageUrl: this.toCardImage(customImg), isCustom: true };
                     } catch (e) {
                         this.log(`Custom balloon load failed for ${type}: ${e}`);
                     }
@@ -169,12 +173,7 @@ export class BalloonGenerator {
             balloonSrc = isChallenge ? this.getChallengeImage(amount) : this.getBattleImage(amount);
             try {
                 const balloonImg = await this.loadImage(balloonSrc);
-                const stretched = document.createElement('canvas');
-                stretched.width = 480;
-                stretched.height = 285;
-                const sCtx = stretched.getContext('2d');
-                if (sCtx) sCtx.drawImage(balloonImg, 0, 0, 480, 285);
-                return { imageUrl: stretched.toDataURL('image/png'), isCustom: false };
+                return { imageUrl: this.toCardImage(balloonImg), isCustom: false };
             } catch (error) {
                 this.log(`${type} balloon generation failed: ${error}`);
                 throw error;
@@ -219,14 +218,7 @@ export class BalloonGenerator {
         if (isCustom) {
             try {
                 const customImg = await this.loadImage(balloonSrc);
-                const stretched = document.createElement('canvas');
-                stretched.width = 480;
-                stretched.height = 285;
-                const sCtx = stretched.getContext('2d');
-                if (sCtx) {
-                    sCtx.drawImage(customImg, 0, 0, 480, 285);
-                }
-                return { imageUrl: stretched.toDataURL('image/png'), isCustom: true };
+                return { imageUrl: this.toCardImage(customImg), isCustom: true };
             } catch (e) {
                 this.log(`Custom balloon stretch failed: ${e}`);
                 return { imageUrl: balloonSrc, isCustom: true };
@@ -347,15 +339,7 @@ export class BalloonGenerator {
                 }
             }
 
-            // Stretch to 480x285 (16:9.5)
-            const stretched = document.createElement('canvas');
-            stretched.width = 480;
-            stretched.height = 285;
-            const sCtx = stretched.getContext('2d');
-            if (sCtx) {
-                sCtx.drawImage(sourceForStretch, 0, 0, 480, 285);
-            }
-            return { imageUrl: stretched.toDataURL('image/png'), isCustom: false };
+            return { imageUrl: this.toCardImage(sourceForStretch), isCustom: false };
 
         } catch (error) {
             this.log(`Balloon generation failed: ${error}`);

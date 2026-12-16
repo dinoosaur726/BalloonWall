@@ -15,6 +15,15 @@ export interface PatchEntry {
 
 export const UPDATE_LOG: PatchEntry[] = [
     {
+        version: '2.0.1',
+        items: [
+            { title: '기능 업데이트', heading: true },
+            { title: '프로그램 디자인 개선', description: '디자인이 개선되었습니다.' },
+            { title: '창 크기 조절', description: '풍벽지 창의 크기를 16:9 비율을 유지하며 조절이 가능해졌습니다.' },
+            { title: '해상도 개선', description: '글씨 / 이미지 해상도가 개선되었습니다.' },
+        ]
+    },
+    {
         version: '2.0.0',
         items: [
             { title: '기능 업데이트', heading: true },

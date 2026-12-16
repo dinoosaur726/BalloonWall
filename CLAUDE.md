@@ -44,16 +44,16 @@ Amount → image lookup is layered (highest priority first):
 
 #### Image crop / fit pipeline
 
-External SOOP assets are bottom-cropped to remove the balloon string (top is cut off), then stretched onto a `480 × 285` (16:9.5) canvas that matches the card display size. Crops preserve the image's **native width** — only the height is reduced — so differently-sized source images all produce the same final aspect ratio.
+External SOOP assets are bottom-cropped to remove the balloon string (top is cut off), kept at their cropped native size (never upscaled, only images over `480 × 285` are reduced to it). `CardImage` then resamples once (Lanczos3 + light sharpen, `src/utils/resample.ts`) to the exact device pixels of the 16:9.5 card, so do not pre-stretch images in the generator: double resampling makes them blurry. Crops preserve the image's **native width** — only the height is reduced — so differently-sized source images all produce the same final aspect ratio.
 
 | Source | Crop (bottom-aligned, native width preserved) | Final |
 |---|---|---|
-| Signature (`story_m/<streamerId>_<amount>.png`) | height → `163` | stretched to `480 × 285` |
-| Standard (`m_balloon_<amount>.png`) | height → `174` | stretched to `480 × 285` |
-| Ad (`adballoon/ceremony/mobile_<amount>.png`) | height → `174` (treated as external) | stretched to `480 × 285` |
-| Local templates (`normaltemplate*.png`) + ad fallback | `293 × 162` (after amount text is drawn) | stretched to `480 × 285` |
-| User custom balloons | no crop | stretched to `480 × 285` |
-| Challenge/Battle (mission) | local/custom no crop; signature height → `163` | stretched to `480 × 285` |
+| Signature (`story_m/<streamerId>_<amount>.png`) | height → `163` | native size |
+| Standard (`m_balloon_<amount>.png`) | height → `174` | native size |
+| Ad (`adballoon/ceremony/mobile_<amount>.png`) | height → `174` (treated as external) | native size |
+| Local templates (`normaltemplate*.png`) + ad fallback | `293 × 162` (after amount text is drawn) | native size |
+| User custom balloons | no crop | native size |
+| Challenge/Battle (mission) | local/custom no crop; signature height → `163` | native size |
 
 The crop only runs when the source image's height exceeds the target crop height; otherwise the image passes through untouched. Earlier versions gated the crop on an exact `293 × 248` dimension match, which caused higher-tier SOOP balloons (e.g. `m_balloon_5000.png`) to skip cropping entirely — that guard has been removed.
 

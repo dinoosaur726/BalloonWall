@@ -53,6 +53,8 @@ function App() {
   const [patchNotesDismissed, setPatchNotesDismissed] = useState(false)
   const wsRef = useRef<WebSocket | null>(null)
   const [viewScale, setViewScale] = useState(1)
+  // 카드 이미지를 실제로 찍히는 픽셀 수로 그리기 위한 배율. OBS에서는 1이다
+  const pixelRatio = viewScale * window.devicePixelRatio
 
   useEffect(() => {
     if (!inElectron) return
@@ -337,6 +339,7 @@ function App() {
                         {...cardData}
                         index={index}
                         scale={scale}
+                        pixelRatio={pixelRatio}
                         hideImage={shouldHideImage}
                         joinAbove={shouldHideImage && !(activeId && draggedGroupCards.includes(stack.cardIds[index - 1]))}
                       />
@@ -379,6 +382,7 @@ function App() {
                       {...cardData}
                       index={i}
                       scale={scale}
+                      pixelRatio={pixelRatio}
                       isOverlay
                       hideImage={i > 0}
                     />

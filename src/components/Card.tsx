@@ -3,7 +3,9 @@ import { useDraggable } from '@dnd-kit/core'
 import { motion } from 'framer-motion'
 import { twMerge } from 'tailwind-merge'
 import { useStore } from '../store'
+import { CardImage } from './CardImage'
 import {
+    REM,
     CARD_WIDTH_REM,
     BASE_HEIGHT_REM,
     IMG_HEIGHT_REM,
@@ -24,6 +26,7 @@ interface CardProps {
     onScale?: (delta: number) => void
     hideImage?: boolean
     joinAbove?: boolean
+    pixelRatio?: number
     isCustomImage?: boolean
 }
 
@@ -39,6 +42,7 @@ export const Card: React.FC<CardProps> = ({
     scale = 1,
     hideImage = false,
     joinAbove = hideImage,
+    pixelRatio = 1,
     isCustomImage = false
 }) => {
     const { settings } = useStore()
@@ -54,8 +58,8 @@ export const Card: React.FC<CardProps> = ({
     const isNullNickname = isMission && nickname === 'NULL12345'
 
     const currentWidthRem = CARD_WIDTH_REM * scale
-    const nicknameSize = `${0.9 * scale}rem`
-    const amountSize = `${0.9 * scale}rem`
+    const nicknameSize = `${scale}rem`
+    const amountSize = `${scale}rem`
 
     return (
         <motion.div
@@ -87,13 +91,12 @@ export const Card: React.FC<CardProps> = ({
                         {imageUrl === 'default' && <div className="w-full h-full bg-blue-500" />}
 
                         {!['gold', 'silver', 'bronze', 'default'].includes(imageUrl) && (
-                            <img
+                            <CardImage
                                 src={imageUrl}
-                                alt="bg"
-                                className={twMerge(
-                                    "w-full h-full drop-shadow-md",
-                                    isCustomImage ? "object-contain" : "object-cover"
-                                )}
+                                width={CARD_WIDTH_REM * REM * scale}
+                                height={IMG_HEIGHT_REM * REM * scale}
+                                pixelRatio={pixelRatio}
+                                contain={isCustomImage}
                             />
                         )}
                     </>
