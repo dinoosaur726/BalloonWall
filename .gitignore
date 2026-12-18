@@ -24,3 +24,39 @@ release
 *.njsproj
 *.sln
 *.sw?
+
+# ── DinoLabs 표준 (github-sync 자동 관리, 이 블록 안은 수정하지 마세요) ──
+# 빌드 결과물 / 캐시 / 의존성
+node_modules/
+dist/
+dist-*/
+release/
+out/
+.next/
+.next-e2e/
+target/
+.tools/
+.turbo/
+.cache/
+.vite/
+build-temp/
+win-unpacked*/
+__pycache__/
+.venv/
+*.log
+# 비밀 파일
+.env
+.env.*
+*.env.bak
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.template
+*.pem
+*.key
+*.pfx
+*.p12
+id_rsa*
+credentials.json
+service-account*.json
+# ── DinoLabs 표준 끝 ──
